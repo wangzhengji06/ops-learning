@@ -1,0 +1,16 @@
+## The definition of terraform
+I feel like it is just like ansble. But it focuses on creating resource on cloud. It needs provider. The rest feels the same as ansible. You write the hcl file, and you have a state file. This state file is locked and read only for user. It will first do a trail run to see whether the logic is correct. Then it will acutally run on cloud environment.
+
+## LMNP example
+For example if you want to set up nginx and php, usually you create a single isntance of ecs on alicloud for it. Then you create an rds for mysql database. I also need a vpc environment to connec them. 
+
+If you want to use an already created ecs, then it is a data, not a resource. Only the instance that is created by the terraform is resource.
+
+## terraform process
+1. Plan
+2. Initialize the environment
+3. HCL tf file creation
+4. plan
+5. apply
+6. Check output, graph, state, destroy
+ 
