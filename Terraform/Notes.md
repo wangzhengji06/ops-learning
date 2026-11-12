@@ -609,3 +609,734 @@ Both are designed to be repeatable, but Terraform uses an explicit state model a
 10. Terraform can assist with application deployment, but Docker, Ansible, and CI/CD are generally better suited for managing application releases.
 
 **My understanding:** Terraform mainly answers _what infrastructure should exist and how to reconcile it with the current environment_. Tools such as Ansible and CI/CD answer _how to configure machines and deploy software onto that infrastructure_.
+
+## 12. Multi-Cloud Management
+
+One of Terraform's main advantages is that it can manage infrastructure from multiple cloud providers using the same configuration language.
+
+For example, we can manage Alibaba Cloud and AWS in one Terraform project.
+
+```hcl
+terraform {
+  required_providers {
+    alicloud = {
+      source = "aliyun/alicloud"
+    }
+    aws = {
+      source = "hashicorp/aws"
+    }
+  }
+}
+
+provider "alicloud" {
+  region = "cn-hangzhou"
+}
+
+provider "aws" {
+  region = "ap-northeast-1"
+}
+```
+
+Now we can define resources belonging to different cloud providers:
+
+```hcl
+resource "alicloud_vpc" "ali_network" {
+  vpc_name   = "ali-vpc"
+  cidr_block = "172.16.0.0/16"
+}
+
+resource "aws_vpc" "aws_network" {
+  cidr_block = "10.0.0.0/16"
+}
+```
+
+Terraform communicates with both providers and manages their resources through a unified workflow.
+
+However, **Terraform does not make cloud providers interchangeable**. AWS and Alibaba Cloud still have different resource types, arguments, APIs, and capabilities.
+
+The configuration language and lifecycle management are unified, not the underlying infrastructure.
+
+### Provider Architecture
+
+Terraform uses a plugin-based architecture.
+
+```text
+            Terraform Core
+                  |
+          Provider Protocol
+             /         \
+            v           v
+     AliCloud Provider  AWS Provider
+            |           |
+            v           v
+      Alibaba API     AWS API
+```
+
+Provider plugins run separately from Terraform Core and communicate using a plugin protocol based on RPC.
+
+Terraform Core handles configuration evaluation, dependency graphs, planning, and state management.
+
+Providers implement resource-specific operations, such as reading, creating, updating, and deleting cloud resources.
+
+### Custom Providers
+
+If Terraform does not support a particular service, developers can implement a custom Provider.
+
+The course also introduces two alternatives:
+
+- Use an existing resource or service integration to implement special behavior.
+- Create a Terraform Module that combines multiple existing resources.
+
+A Module is not a new Provider resource type. It simply packages reusable Terraform configurations.
+
+---
+
+## 13. Variables, Locals, and Outputs
+
+These concepts are especially important when building reusable Terraform configurations.
+
+### Input Variables
+
+Input variables allow external configuration to be passed into a Terraform module.
+
+```hcl
+variable "instance_type" {
+  type        = string
+  description = "ECS instance type"
+  default     = "ecs.e-c1m1.large"
+}
+```
+
+We reference the variable using `var`:
+
+```hcl
+resource "alicloud_instance" "web" {
+  instance_type = var.instance_type
+
+  # Other required arguments...
+}
+```
+
+Variables are similar to function parameters.
+
+### Common Terraform Types
+
+| Type           | Example                       |
+| -------------- | ----------------------------- |
+| `string`       | `"cn-hangzhou"`               |
+| `number`       | `20`                          |
+| `bool`         | `true`                        |
+| `list(string)` | `["dev", "prod"]`             |
+| `map(string)`  | `{ env = "dev" }`             |
+| `object(...)`  | `{ name = "web", port = 80 }` |
+
+An `object` is useful when different attributes have different types.
+
+```hcl
+variable "db_config" {
+  type = object({
+    host = string
+    port = number
+  })
+
+  default = {
+    host = "localhost"
+    port = 3306
+  }
+}
+```
+
+Access attributes using:
+
+```hcl
+var.db_config.host
+var.db_config.port
+```
+
+### Supplying Variable Values
+
+Variables can be supplied through several methods.
+
+**Default values**
+
+```hcl
+variable "environment" {
+  default = "dev"
+}
+```
+
+**Environment variables**
+
+```bash
+export TF_VAR_environment=prod
+```
+
+**Terraform variable files**
+
+```hcl
+# terraform.tfvars
+environment = "prod"
+```
+
+**Command-line arguments**
+
+```bash
+terraform apply -var="environment=prod"
+```
+
+Or:
+
+```bash
+terraform apply -var-file="prod.tfvars"
+```
+
+Terraform automatically loads `terraform.tfvars` and `*.auto.tfvars` files from the root module directory.
+
+Explicit `-var` and `-var-file` values take precedence over values automatically loaded from variable files.
+
+### Local Values
+
+`locals` define reusable expressions inside a module.
+
+```hcl
+locals {
+  name_prefix = "${var.environment}-backend"
+}
+```
+
+Usage:
+
+```hcl
+resource "alicloud_vpc" "main" {
+  vpc_name   = local.name_prefix
+  cidr_block = "172.16.0.0/16"
+}
+```
+
+The difference:
+
+- `var.name` is an input received by a module.
+- `local.name` is a named expression calculated inside a module.
+
+### Outputs
+
+Outputs expose values from Terraform configurations.
+
+```hcl
+output "vpc_id" {
+  value = alicloud_vpc.main.id
+}
+```
+
+They behave similarly to function return values.
+
+For child modules, outputs are the interface through which the parent module can access information about resources created inside them.
+
+---
+
+## 14. Terraform Modules
+
+A **Module** is a collection of Terraform configuration files that can be reused as a single unit.
+
+It is similar to a function or library in programming.
+
+A module may contain resources, data sources, variables, locals, and outputs.
+
+### Root Module vs. Child Module
+
+**Root Module**
+
+The Terraform configuration in the working directory where we execute Terraform commands.
+
+**Child Module**
+
+A module called by another module.
+
+For example:
+
+```text
+terraform-project/
+├── main.tf
+├── variables.tf
+├── outputs.tf
+└── modules/
+    └── network/
+        ├── main.tf
+        ├── variables.tf
+        └── outputs.tf
+```
+
+Here, `terraform-project/` is the root module.
+
+The `network/` directory is a child module.
+
+Terraform loads all `.tf` files within each module directory together. The filenames are organizational conventions, not separate execution units.
+
+### Creating a Network Module
+
+`modules/network/variables.tf`:
+
+```hcl
+variable "vpc_name" {
+  type = string
+}
+
+variable "vpc_cidr" {
+  type = string
+}
+```
+
+`modules/network/main.tf`:
+
+```hcl
+resource "alicloud_vpc" "main" {
+  vpc_name   = var.vpc_name
+  cidr_block = var.vpc_cidr
+}
+```
+
+`modules/network/outputs.tf`:
+
+```hcl
+output "vpc_id" {
+  value = alicloud_vpc.main.id
+}
+```
+
+Now call the child module from the root module.
+
+`main.tf`:
+
+```hcl
+module "network" {
+  source = "./modules/network"
+
+  vpc_name = "production-vpc"
+  vpc_cidr = "172.16.0.0/16"
+}
+```
+
+### Referencing Module Outputs
+
+This is one of the most important concepts.
+
+Inside the child module:
+
+```hcl
+output "vpc_id" {
+  value = alicloud_vpc.main.id
+}
+```
+
+Inside the root module:
+
+```hcl
+module.network.vpc_id
+```
+
+The flow is:
+
+```text
+Root Module
+    |
+    | passes inputs
+    v
+Network Module
+    |
+    | creates VPC
+    v
+alicloud_vpc.main
+    |
+    | returns VPC ID
+    v
+module.network.vpc_id
+```
+
+The root module does not need to reference the internal resource directly.
+
+The child module exposes its result through `output`.
+
+### Modules Are Reusable
+
+Suppose we create an ECS module at:
+
+```text
+modules/ecs/
+```
+
+Then we can call that module twice:
+
+```hcl
+module "ecs_1" {
+  source        = "./modules/ecs"
+  instance_name = "backend-1"
+}
+
+module "ecs_2" {
+  source        = "./modules/ecs"
+  instance_name = "backend-2"
+}
+```
+
+This example assumes the module only requires the displayed arguments or provides defaults for the rest.
+
+Terraform creates two independent instances of the same module.
+
+We can access their outputs separately:
+
+```hcl
+module.ecs_1.instance_id
+module.ecs_2.instance_id
+```
+
+Even though they share the same source code, Terraform tracks their resources independently.
+
+This is analogous to calling the same function with different parameters, except each module instance manages persistent infrastructure.
+
+---
+
+## 15. The Course Project: Modular Flask Infrastructure
+
+The course reorganizes the Flask application into four major modules.
+
+```text
+terraform-flask-app/
+├── main.tf
+├── providers.tf
+├── variables.tf
+├── outputs.tf
+│
+└── modules/
+    ├── network/
+    │   ├── main.tf
+    │   ├── variables.tf
+    │   └── outputs.tf
+    │
+    ├── rds/
+    │   ├── main.tf
+    │   ├── variables.tf
+    │   └── outputs.tf
+    │
+    ├── ecs/
+    │   ├── main.tf
+    │   ├── variables.tf
+    │   └── outputs.tf
+    │
+    └── clb/
+        ├── main.tf
+        ├── variables.tf
+        └── outputs.tf
+```
+
+### Module Responsibilities
+
+| Module    | Responsibility                                |
+| --------- | --------------------------------------------- |
+| `network` | VPC, VSwitch, Security Group                  |
+| `rds`     | MySQL instance, database, account, privileges |
+| `ecs`     | ECS instance and Flask initialization         |
+| `clb`     | Load balancer, listener, EIP, server group    |
+
+The root module connects these modules together.
+
+### Passing Data Between Modules
+
+For example, the RDS module requires the VSwitch and Security Group created by the network module.
+
+```hcl
+module "rds" {
+  source = "./modules/rds"
+
+  vpc_id            = module.network.vpc_id
+  vswitch_id        = module.network.vswitch_id
+  security_group_id = module.network.security_group_id
+
+  # Other RDS-specific arguments...
+}
+```
+
+Terraform automatically recognizes these references as dependencies.
+
+Therefore, resources inside the RDS module cannot consume the VSwitch ID until that value becomes available.
+
+### Reusing the ECS Module
+
+The course creates two ECS instances using the same child module.
+
+```hcl
+module "ecs_1" {
+  source = "./modules/ecs"
+
+  instance_name = "backend-1"
+  private_ip    = "172.16.1.100"
+  vswitch_id    = module.network.vswitch_id
+
+  # Other required arguments...
+}
+
+module "ecs_2" {
+  source = "./modules/ecs"
+
+  instance_name = "backend-2"
+  private_ip    = "172.16.1.200"
+  vswitch_id    = module.network.vswitch_id
+
+  # Other required arguments...
+}
+```
+
+Both instances use the same internal resource definition.
+
+Their different inputs produce different cloud instances.
+
+### Connecting the CLB
+
+The load balancer must know the backend ECS IDs.
+
+```hcl
+server_id = module.ecs_1.instance_id
+```
+
+and:
+
+```hcl
+server_id = module.ecs_2.instance_id
+```
+
+The final architecture is:
+
+```text
+               Client
+                  |
+                  v
+                 EIP
+                  |
+                  v
+                 CLB
+                /   \
+               v     v
+            ECS 1   ECS 2
+               \     /
+                v   v
+                 RDS
+```
+
+The dependencies are derived from references between module inputs and outputs.
+
+**Key point:** Modules do not replace Terraform's dependency graph. They organize resources while preserving their dependency relationships.
+
+---
+
+## 16. Multi-Environment Deployment
+
+The course extends the project to support three environments:
+
+- Development (`dev`)
+- Testing (`test`)
+- Production (`prod`)
+
+The goal is to reuse the same Terraform configuration and modules while assigning different infrastructure parameters to each environment.
+
+### Variable Files
+
+Example directory:
+
+```text
+environments/
+├── dev/
+│   └── terraform.tfvars
+├── test/
+│   └── terraform.tfvars
+└── prod/
+    └── terraform.tfvars
+```
+
+Example development environment:
+
+```hcl
+# environments/dev/terraform.tfvars
+
+environment  = "dev"
+vpc_name     = "dev-vpc"
+vpc_cidr     = "10.0.0.0/16"
+vswitch_cidr = "10.0.1.0/24"
+```
+
+Production:
+
+```hcl
+# environments/prod/terraform.tfvars
+
+environment  = "prod"
+vpc_name     = "prod-vpc"
+vpc_cidr     = "10.2.0.0/16"
+vswitch_cidr = "10.2.1.0/24"
+```
+
+We do not need to duplicate the entire Terraform configuration.
+
+Only the values that differ between environments need to be overridden.
+
+The remaining variables can come from their `default` values or other automatically loaded variable files.
+
+### Terraform Workspaces
+
+A Terraform CLI Workspace is a separate instance of State associated with the same Terraform configuration.
+
+```bash
+terraform workspace new dev
+terraform workspace new test
+terraform workspace new prod
+```
+
+Select one:
+
+```bash
+terraform workspace select dev
+```
+
+Deploy using development variables:
+
+```bash
+terraform apply \
+  -var-file="environments/dev/terraform.tfvars"
+```
+
+Select production:
+
+```bash
+terraform workspace select prod
+```
+
+Deploy with production variables:
+
+```bash
+terraform apply \
+  -var-file="environments/prod/terraform.tfvars"
+```
+
+Because these workspaces have different State instances, Terraform manages different sets of infrastructure.
+
+### Workspace vs. Variable File
+
+This distinction is essential.
+
+**Workspace:** Determines which State instance Terraform uses.
+
+**Variable file:** Determines which input values Terraform uses.
+
+They are independent mechanisms.
+
+```text
+Workspace: dev
+Variable file: dev.tfvars
+State: dev infrastructure
+
+Workspace: prod
+Variable file: prod.tfvars
+State: prod infrastructure
+```
+
+Terraform does not automatically associate the workspace named `dev` with `dev.tfvars`.
+
+We must ensure that the selected workspace and variable file match.
+
+Otherwise, we could accidentally apply production parameters to the development State.
+
+### Limitations of Workspaces
+
+Workspaces are useful for experiments and multiple copies of similar infrastructure.
+
+However, different CLI workspaces in the same configuration generally share the same Backend configuration.
+
+For stronger production isolation, separate root configurations and Backend access controls are usually preferable.
+
+---
+
+## 17. Remote State and Backend
+
+Terraform State records the mapping between declared resources and real infrastructure.
+
+By default, Terraform stores this information locally.
+
+```text
+terraform.tfstate
+```
+
+This is sufficient for simple local experiments, but becomes problematic when multiple engineers collaborate.
+
+### What Is a Backend?
+
+A Backend controls where Terraform State is stored and how Terraform accesses it.
+
+Examples:
+
+- Local filesystem
+- Alibaba Cloud OSS
+- AWS S3
+- HCP Terraform
+
+A Backend is different from a Provider.
+
+**Provider:** Communicates with infrastructure APIs.
+
+**Backend:** Stores and manages Terraform State.
+
+### Local State Problems
+
+With local State, different engineers might have different copies.
+
+For example:
+
+```text
+Engineer A: terraform.tfstate
+Engineer B: terraform.tfstate
+```
+
+If both run Terraform against the same cloud infrastructure without coordinating their State, they can cause conflicting operations.
+
+Local State may also contain sensitive information.
+
+### Remote State with Alibaba Cloud OSS
+
+The course uses Alibaba Cloud OSS as the remote State storage location.
+
+A simplified configuration:
+
+```hcl
+terraform {
+  backend "oss" {
+    bucket = "my-terraform-state-bucket"
+    key    = "terraform.tfstate"
+    region = "cn-hangzhou"
+
+    tablestore_endpoint = "https://example.cn-hangzhou.ots.aliyuncs.com"
+    tablestore_table    = "terraform-locks"
+
+    encrypt = true
+  }
+}
+```
+
+The bucket, TableStore instance, and locking table must be prepared beforehand.
+
+The endpoint above is only a placeholder.
+
+### State Locking
+
+State locking prevents concurrent Terraform operations from writing conflicting updates to the same State.
+
+For example:
+
+```text
+Engineer A
+    |
+    v
+Acquire State Lock
+    |
+    v
+terraform apply
+    |
+    v
+Update
+```

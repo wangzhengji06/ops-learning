@@ -272,5 +272,15 @@ Attempt to learn linux and stuff...
 
 ## 19. KVM
 
-* different virtualization type: full, half, hardware-accelerated
-* how to install kvm, virsh,virt-install, virt-cl
+- different virtualization type: full, half, hardware-accelerated
+- how to install kvm, virsh,virt-install, virt-cl
+
+## 20. NoSQL and Redis
+
+- Not only sql: nosql
+- distribution theory: CP -> force consistency, data is not allowed to be different / AP -> mysql replicas
+- redis, speed, single-thread(the main thread)
+- install redis from apt source / from source / redis api
+- info/keys*/set/get/rename-command/flushall/flushdb/shutdown/config
+- query the slow command
+- persistence: RDB vs AOS / save command

@@ -1,0 +1,5 @@
+## Definition of Nosql
+Nosql means not only sql. It can store not only relational data. Like MongoDB can store json. Redis can store key-value pair.
+
+## Theory of CAP
+Consistency, Availablity and Partiion tolerance cannot be achieved at the same time. Normally P must be satisifed in distributed system, so normally people choose between consistency and availability.
