@@ -284,3 +284,33 @@ Attempt to learn linux and stuff...
 - info/keys*/set/get/rename-command/flushall/flushdb/shutdown/config
 - query the slow command
 - persistence: RDB vs AOS / save command
+- Reids reblanace / hot key / big key
+
+## 21. Docker
+
+- Docker's difference with KVM
+- different ways of installing docker / Binary / Package
+- docker config: store folder / mirro registry
+- docker images/pull/save/load/inspect/rm/tag
+- docker logs/attach/exec/prune/
+- Tech behind: name space/control group
+- docker hosts / dns / -pP
+- docker imagecreation: docker commit / dockerfile
+- data persistence: bind mount, volume(anonymous vs named), tmpfs
+- volume / persistent data
+- docker network: docker0
+- docker compose
+- harbor
+- resource limit
+
+## 22. JumpServer
+
+- Two ways of installation: docker / docker compose
+- Jumpserver management
+
+## 23. K8s
+
+- Master / Worker strucutre
+- Master: Api server / etcd / Controller manager / Scheduler
+- Worker: Kubelet / kube-proxy / Container runtime
+- Installation: Kubeadm
