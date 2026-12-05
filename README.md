@@ -314,3 +314,5 @@ Attempt to learn linux and stuff...
 - Master: Api server / etcd / Controller manager / Scheduler
 - Worker: Kubelet / kube-proxy / Container runtime
 - Installation: Kubeadm
+- Containerd installation (kubeadm, container) / Kubeasz (Binary) / Resource(node, namespace, pod)
+- Pod type / create delete process / post start hook(same time as container creation) / pre stop hook
