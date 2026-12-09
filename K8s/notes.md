@@ -131,3 +131,273 @@ Kubernetes provides two container lifecycle hooks: postStart and preStop. The po
 pod by default use always, you can make it OnFailure or Never.
 
 If you are trying to use your self-hosted registry, be sure to have CA certificate on every worker node.
+
+#### Pod Health Check
+
+The common api for health checks are:
+
+- process health
+- readiness
+- liveness
+- metrics
+- tracing
+- logs
+
+startup probe only detects when the model is starting, if it starts successfully, the startup probe will no longer check. If it fails, the startup probe will delete and recreate container. Liveness Probe checks whether container is alive. If check failed, it will kill and restart. Readiness probe checks whether the container can work. If it fails, it will kick the pod out of the available list.
+
+We can actually wait a while before starup probe goes checking. The same goes for other two probes, the first time you start those two probes, you should add some wait interval.
+
+initialDelaySeconds: how long shoudl I wait before starting the probe. By default it is 0.
+periodSeconds: frequency.
+timeoutSeconds: how long should I wait for the probe's result.
+successThreshold / failureThreshold: how many times should I get success/failure before I make sure it really succeeds/fails.
+
+There are three ways to implement the probe: 1. EXEc 2. TCPSocket 3.HTTPGet (4. GPRC)
+
+For example, if we want to detect whether nginx is alive, we can use 1. exec nginx killall -0 nginx 2. telnet xxx 3. httpget for the nginx web
+
+#### Pod Resource Management
+
+Like Docker, k8s can run container with resource management, but it uses 1m, which is 1/1000 cpu core ability.
+
+Limit CPU only would make the program run slower. Limiting Memory could result in OOM. ALl the other things like nvidia.com/gpu belongs to the extended resource.
+
+Request is the lower bound, limit is the upper bound. THe sum of request cannot exceed your machine's capability. It is preallocated, so it does not depend on run time situation.
+
+```bash
+kubectl top [pod]|[node]
+```
+
+If you want to use docker to check, then `docker stats xxx`.
+
+Make sure to install metric-api.
+
+request must be smaller than limit, otherwise the apply will not be successful. WHen out of usable resource, the status of the pod will be running.
+
+Instead of setting memory limit for each pod, we can instead set the limit in the namespace. This will apply to all the pods inside namespace. But this is not very good in production.
+
+#### Pod Safety
+
+1. User Account
+
+```yaml
+runAsUser: 1001
+runAsGroup: 1001
+```
+
+Even if that user and group does not exist, k8s will still allow it to run.
+
+Also 0-1023 is perviledged port that can only be used by root, by k8s change the kernel sysctl so that you can use normal user owned process to a small number port.
+
+2. capabilities
+
+Kernel allows you to give normal user to have capabilties: like changing file ownership, manage network etc...
+
+```yaml
+pabilities:
+  add: ["NET_ADMIN"]
+  drop: ["CHOWN"]
+```
+
+Here we add the ability to work work iptables but drop the abilit of the root to change file ownership
+
+3. sysctl
+
+```yaml
+securityContext:
+   sysctls:
+      - name: kernel.shm_rmid_forced
+       value: "1"
+```
+
+Directly change the kernel parameters.
+
+4. Priviledges
+
+Make use of initcontainer to set priviledge, but you need to give priviledged to allow it to do crazy stuff
+
+```yaml
+initContainers:
+  - name: set-sysctl
+   image: registry.cn-beijing.aliyuncs.com/wangxiaochun/admin-box:v0.1
+   command: ["sysctl","-w","vm.max_map_count=6666666"]
+   security Context:   # Add priviledge
+     privileged: true
+```
+
+#### Pod QOS
+
+Memory Pripority from low to high
+BestEffort / Burstable / Guaranteed
+
+When you dont set request and limit, it is best effort.
+
+When you set request and limit to be the same, it is guaranteed.
+
+K8s will use this to determine what pod to delete when out of resource.
+
+#### Pod Types
+
+1. Multicontainer: 1)init, used to start main container and run once 2)sidecar, run at the same time as your main container runs
+   sidecar is like a senior secretary, like controlling traffic, security control, log management etc...
+
+Below the init container shares the same kernel as the main container, so this sets the routing policy in main container as well.
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: pod-init-container
+  namespace: default
+spec:
+  initContainers:
+    - name: iptables-init
+      image: docker.io/wangxiaochun/admin-box:v0.1
+      imagePullPolicy: IfNotPresent
+      # restartPolicy: Always
+      command: ["/bin/sh", "-c"]
+      args:
+        [
+          "iptables -t nat -A PREROUTING -p tcp --dport 8080 -j REDIRECT --to-ports 80",
+        ]
+      securityContext:
+        capabilities:
+          add:
+            - NET_ADMIN
+  containers:
+    - name: demo
+      image: docker.io/wangxiaochun/pod-test:v0.1
+      imagePullPolicy: IfNotPresent
+      ports:
+        - name: http
+          containerPort: 80
+      securityContext:
+        capabilities:
+          add:
+            - NET_ADMIN
+```
+
+And the sidecar goes like this, in which the envoy act as a reverse proxy. Notice here that the containers inside the same pod share the network namespace.
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: sidecar-test
+spec:
+  containers:
+    - name: proxy
+      image: envoyproxy/envoy-alpine:v1.14.1
+      command: ["sh", "-c", "sleep 5 && envoy -c /etc/envoy/envoy.yaml"]
+      lifecycle:
+        postStart:
+          exec:
+            command:
+              - /bin/sh
+              - -c
+              - wget -O /etc/envoy/envoy.yaml http://www.wangxiaochun.com:8888/testdir/kubernetes/envoy.yaml
+    - name: pod-test
+      image: docker.io/wangxiaochun/pod-test:v0.1
+      env:
+        - name: HOST
+          value: "127.0.0.1"
+        - name: PORT
+          value: "8080"
+```
+
+### Workload Resources
+
+Deployment
+
+Label can be used to divide functions
+
+kubectl label
+
+```bash
+kubectl label node xxx labelxxx
+kubectl label node nodeno class- #delete the label
+--overwrite # overwrite the label
+```
+
+We can use `-l` to filter based on label.
+
+#### Label selector
+
+Very useful, we can use this to select node
+
+```yaml
+
+containers:
+    - name: cuda-test
+     image: "registry.k8s.io/cuda-vector-add:v0.1"
+     resources:
+       limits:
+         nvidia.com/gpu: 1
+ nodeSelector:
+   accelerator: nvidia-tesla-p100
+```
+
+#### Replicasets
+
+Make sure that the pod number matches user expectation.
+
+template field is used to define what kind of pod we want.
+
+replicasets support the `kubectl apply -f` to hot fix.
+
+Or you can use
+
+```bash
+kubectl scale rs controller-replicaset-test --replicas 1
+```
+
+But the problem here is teh replicaset only recognize the tag selector, it does not care about the image version etc.
+
+```bash
+kubectl set image rs controllerxxx rs-test=pod-test:v0.3
+```
+
+So in general replicasets should not be directly used in production.
+
+#### Deployment
+
+Compred to rs, it has strategy. Deployment supports dynamic update, rollback, rolling release.
+
+Deployment actually use replicaset to do the work for it. Replicaset is created based on the name of the hash of the deployment yaml.
+
+This allows for roll back.
+
+```
+kubectl rollout undo deployment deployment-name --to-revision=x
+```
+
+##### Rolling update by deployment
+
+Twp strateg: recreate / rolling update
+
+Recreate will kill all exsiting pods before creating new ones.
+
+Rolling update: Gradually scale down the old version and scale up the new versions.
+
+maxSurge: the maximum number of pod that can be more than the expected
+
+maxUnAvailable: how many pods can be unavailable at most
+
+```bash
+kubectl rollout status deployment deployment-rolling-update # What is the current rollout status
+kubectl rollout resume deployment deployment-rolling-update && kubectl rollout pause deployment deployment-rolling-update # DO a quick update
+```
+
+### Stateless and Stateful
+
+Stateless:
+HTTP / UDP
+
+Stateful:
+TCP
+
+A good example is zabbix agent, we only want one agent deployed on every node. Exactly one. Can we use deployment? No.
+
+#### DaemonSet
+
+DaemonSet allows to deploy a pod on all (some) nodes with exactly one replica.

@@ -316,3 +316,6 @@ Attempt to learn linux and stuff...
 - Installation: Kubeadm
 - Containerd installation (kubeadm, container) / Kubeasz (Binary) / Resource(node, namespace, pod)
 - Pod type / create delete process / post start hook(same time as container creation) / pre stop hook
+- Pod security / resource (request / limit) / Probe(startup, liveness, readiness) exec,topsocket, httpget
+- Multipod mode: init container, sidecar container
+- workload: label, replicaset, deployment(rollback, dynamic update, rolling update), daemonset
