@@ -388,6 +388,8 @@ kubectl rollout status deployment deployment-rolling-update # What is the curren
 kubectl rollout resume deployment deployment-rolling-update && kubectl rollout pause deployment deployment-rolling-update # DO a quick update
 ```
 
+A Deployment supports declarative and imperative updates to its Pod template. Changes to the Pod template trigger a rollout unless the Deployment is paused. The rollout strategy determines how existing Pods are replaced.
+
 ### Stateless and Stateful
 
 Stateless:
