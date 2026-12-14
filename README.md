@@ -318,4 +318,8 @@ Attempt to learn linux and stuff...
 - Pod type / create delete process / post start hook(same time as container creation) / pre stop hook
 - Pod security / resource (request / limit) / Probe(startup, liveness, readiness) exec,topsocket, httpget
 - Multipod mode: init container, sidecar container
-- workload: label, replicaset, deployment(rollback, dynamic update, rolling update), daemonset
+- workload: label, replicaset, deployment(rollback, dynamic update, rolling update), daemonset, cronjob, job
+- service: Find Pod, LB, High availability, pair with DNS for domain name resolution
+- ClusteIP, NodePort(30000-32767), LoadBalancer(VIP, metallb), ExternalName(Headless Service)
+- coredns: config map, k8s dns, the whole process to find SVC
+- Storage: emptydir(mutiple containers inside one pod to share data)

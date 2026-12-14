@@ -1,5 +1,7 @@
 ## Software Architect
 
+And you also need to delete all the kubelet pod so that it can restart.
+
 MVC -> RPC -> SOA -> MicroService ->
 
 ## Cloud native step
@@ -403,3 +405,20 @@ A good example is zabbix agent, we only want one agent deployed on every node. E
 #### DaemonSet
 
 DaemonSet allows to deploy a pod on all (some) nodes with exactly one replica.
+
+#### Jobs
+
+Deployment and DaemonSet are used for application that needs to continue to run, but we have tasks that only need to be run a specific time point.
+
+Once the job is done, the pod's status become completed.
+
+```yaml
+completions: 5
+parallelism: 1
+```
+
+The above settings will start 5 pods, and it must be run one by one
+
+#### CronJobs
+
+Generate a job every time it needs to run. Each job can run on several pods.
