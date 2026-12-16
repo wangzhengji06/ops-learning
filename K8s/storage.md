@@ -84,3 +84,25 @@ kubectl patch pv pv-nfs-1 -p '{"metadata":{"finalizers":null}}'
 ```
 
 Also the storageClass needs to be the same, so there are three requirements: size, access mode and storage class.
+
+## Storage Class
+
+For example, we want to make it such that gold can be bounded to gold, silver can be bounded to silver etc...
+
+We have storage class name for that. storageClassName must be the same so that PV and PVC can be bounded.
+By using subPath, container in one pod can mount to different subpath of the pv.
+
+It can also enable the delay of bind between PV and PVC until a pod is created.
+
+# Local Volume
+
+Local Volume can designate how large the PV is compared to hostPath.
+
+Which node is pod deployed to is determined by the node of the Loacl volume PV, whiel HostPAth is determined by Pod. Of course PV is better because SRE created the PV.
+
+## Storage CLass(Dynamic) NFS as example
+
+By using third-party provisioner, it allows us to automaitcally get pv when we declare pvc using the set storage class name.
+
+The order is, we define the sc, and we define a pvc, and the pv is atuomatically created for us, then we define the pod to use that pvc.
+When we delete, we delete pod, then delete pvc, then delete sc.

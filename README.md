@@ -322,4 +322,6 @@ Attempt to learn linux and stuff...
 - service: Find Pod, LB, High availability, pair with DNS for domain name resolution
 - ClusteIP, NodePort(30000-32767), LoadBalancer(VIP, metallb), ExternalName(Headless Service)
 - coredns: config map, k8s dns, the whole process to find SVC
-- Storage: emptydir(mutiple containers inside one pod to share data)
+- Storage: emptydir(mutiple containers inside one pod to share data), hostpath, nfs, pvc/pv, storageclass
+- configmap: env, volume(double soft linked, dynamic update)
+- secret: volume(double softly linked, dynamic update), env, three categories:{generic, tls, docker-registry}
