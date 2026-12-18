@@ -52,3 +52,18 @@ to be honest, secret is just using base64, it is not that secure...
 When you updatel, for example crt and key for website, you do it quick, generate new secret, and the volume that your pod use for password would get updated also.
 
 ## docker-registry
+
+` kubectl create secret docker-registry NAME --docker-username=user --docker-password=password --docker-email=email [--docker-server=string] [--from-file=[key=]source]`
+Even if you add this file, you still need tls sedtting right to connect https to registry.
+
+Also you need to run `systemctl restart docker`
+
+# Downward api
+
+Used to convey host's information into pod, either by env or volume mount.
+
+# Projected
+
+Normally we cannot mount mutiple things inside one folder, but projected allows this.
+
+You need to names the sources though.
