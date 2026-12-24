@@ -325,3 +325,9 @@ Attempt to learn linux and stuff...
 - Storage: emptydir(mutiple containers inside one pod to share data), hostpath, nfs, pvc/pv, storageclass
 - configmap: env, volume(double soft linked, dynamic update)
 - secret: volume(double softly linked, dynamic update), env, three categories:{generic, tls, docker-registry}
+- downward API, projected: Not real resource, downward api used to get attribute of pod, projected used to mount different resoureces under one folder in pod
+- ingress: ingress controller is a software(ingress-nginx, haproxy, cilium), ingress is rule, routing rule(tls, host.url), blue-green, canary software publication
+- stateful set: Need to pair with headless service and coredns. rolling update number order. each pod has its own pv.
+- operator: Third-Party CRD Controller applied to certain application
+- helm: k8s package manager / helm tool / chart(tar gz /tgz) / create chart(chart.yaml / templates / values)
+- helm registry: artifact.io / harbor
